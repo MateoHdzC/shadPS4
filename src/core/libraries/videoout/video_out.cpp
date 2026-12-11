@@ -351,7 +351,13 @@ s32 sceVideoOutSubmitEopFlip(s32 handle, u32 buf_id, u32 mode, s64 flip_arg, voi
     Platform::IrqC::Instance()->RegisterOnce(
         Platform::InterruptId::GfxFlip, [=](Platform::InterruptId irq) {
             ASSERT_MSG(irq == Platform::InterruptId::GfxFlip, "An unexpected IRQ occured");
-            ASSERT_MSG(port->buffer_labels[buf_id] == 1, "Out of order flip IRQ");
+            if (port->buffer_labels[buf_id] != 1) {
+                // The presenter thread can lag behind the GPU and clear this label
+                // (Flip() resets the previous buffer label) after the GPU set it again.
+                // Instead of aborting the whole emulator, warn and present the frame anyway.
+                LOG_WARNING(Lib_VideoOut, "Out of order flip IRQ (buf_id = {}), presenting anyway",
+                            buf_id);
+            }
             const auto result = driver->SubmitFlip(port, buf_id, flip_arg, true);
             ASSERT_MSG(result, "EOP flip submission failed");
         });
